@@ -3,13 +3,13 @@ import re
 
 root = Path("extracted/FlowStudy-Android-Lollipop")
 java = root / "app/src/main/java/com/flowstudy/app"
-codec = java / "MermaidCodec.java"
-s = codec.read_text()
 
-# Replace malformed regex declarations with Java 8-compatible escaped patterns.
+codec = java / "MermaidCodec.java"
+s = codec.read_text(encoding="utf-8")
 start = s.index("    private static final Pattern DIR_PATTERN")
 end = s.index("\n\n    public static String toMermaid", start)
 decls = r'''    private static final Pattern DIR_PATTERN = Pattern.compile("^(?:flowchart|graph)\\s+(TD|TB|LR|RL|BT)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SUB_PATTERN = Pattern.compile("^subgraph\\s+(.+)$", Pattern.CASE_INSENSITIVE);
     private static final Pattern STYLE_PATTERN = Pattern.compile("^style\\s+([A-Za-z0-9_]+)\\s+fill:#([0-9a-fA-F]{6})", Pattern.CASE_INSENSITIVE);
     private static final Pattern NOTE_PATTERN = Pattern.compile("^%%\\s*note\\s+([A-Za-z0-9_]+)\\s*:\\s*(.*)$", Pattern.CASE_INSENSITIVE);
     private static final Pattern EDGE_PATTERN = Pattern.compile("^(.+?)\\s*(-->|-\\.->|==>)\\s*(?:\\|([^|]*)\\|)?\\s*(.+)$");
@@ -20,23 +20,34 @@ decls = r'''    private static final Pattern DIR_PATTERN = Pattern.compile("^(?:
     private static final Pattern P_BARE = Pattern.compile("^([A-Za-z0-9_]+)$");'''
 s = s[:start] + decls + s[end:]
 
-# Rebuild the serializer, whose newline string literals were split across physical lines.
 a = s.index("    public static String toMermaid")
-b = s.index("\n    private static String formatNode", a)
+b = s.index("\n    private static ParsedToken parseToken", a)
 serializer = r'''    public static String toMermaid(FlowGraph.Chart chart) {
         StringBuilder sb = new StringBuilder();
         sb.append("flowchart ").append(chart.direction == null ? "TD" : chart.direction).append("\n");
+        Map<String, List<FlowGraph.Node>> grouped = new LinkedHashMap<>();
+        List<FlowGraph.Node> ungrouped = new ArrayList<>();
         for (FlowGraph.Node n : chart.nodes) {
-            sb.append("  ").append(formatNode(n)).append("\n");
+            String g = n.group == null ? "" : n.group.trim();
+            if (g.isEmpty()) ungrouped.add(n);
+            else {
+                List<FlowGraph.Node> list = grouped.get(g);
+                if (list == null) { list = new ArrayList<>(); grouped.put(g, list); }
+                list.add(n);
+            }
+        }
+        for (FlowGraph.Node n : ungrouped) sb.append("  ").append(formatNode(n)).append("\n");
+        for (Map.Entry<String, List<FlowGraph.Node>> entry : grouped.entrySet()) {
+            sb.append("  subgraph ").append(entry.getKey()).append("\n");
+            for (FlowGraph.Node n : entry.getValue()) sb.append("    ").append(formatNode(n)).append("\n");
+            sb.append("  end\n");
         }
         for (FlowGraph.Edge e : chart.edges) {
             String arrow = "-->";
             if ("dashed".equals(e.style)) arrow = "-.->";
             else if ("thick".equals(e.style)) arrow = "==>";
             sb.append("  ").append(e.from).append(" ").append(arrow);
-            if (e.label != null && !e.label.trim().isEmpty()) {
-                sb.append("|").append(e.label.trim()).append("|");
-            }
+            if (e.label != null && !e.label.trim().isEmpty()) sb.append("|").append(e.label.trim()).append("|");
             sb.append(" ").append(e.to).append("\n");
         }
         for (FlowGraph.Node n : chart.nodes) {
@@ -44,32 +55,64 @@ serializer = r'''    public static String toMermaid(FlowGraph.Chart chart) {
               .append(String.format("%06X", (0xFFFFFF & n.color))).append("\n");
         }
         for (FlowGraph.Node n : chart.nodes) {
-            if (n.note != null && !n.note.trim().isEmpty()) {
+            if (n.note != null && !n.note.trim().isEmpty())
                 sb.append("  %% note ").append(n.id).append(": ")
                   .append(n.note.replace("\n", " ").trim()).append("\n");
-            }
         }
         return sb.toString().trim();
     }
-'''
-s = s[:a] + serializer + s[b:]
 
-s = re.sub(r'    private static String formatNode\(FlowGraph\.Node n\) \{.*?\n    \}', r'''    private static String formatNode(FlowGraph.Node n) {
-        String safe = (n.label == null ? n.id : n.label).replaceAll("[\\\\[\\\\]\\\\(\\\\)\\\\{\\\\}]", "");
+    private static String formatNode(FlowGraph.Node n) {
+        String safe = (n.label == null ? n.id : n.label)
+                .replaceAll("[\\[\\]\\(\\)\\{\\}]", "")
+                .replaceAll("\\r?\\n", "<br/>");
         if ("rounded".equals(n.shape)) return n.id + "(" + safe + ")";
         if ("diamond".equals(n.shape)) return n.id + "{" + safe + "}";
         if ("circle".equals(n.shape)) return n.id + "((" + safe + "))";
         return n.id + "[" + safe + "]";
-    }''', s, count=1, flags=re.S)
-# Java 8 regex string for splitting lines.
-s = s.replace('code.split("\\r?\\n")', 'code.split("\\\\r?\\\\n")')
-codec.write_text(s)
+    }
+'''
+s = s[:a] + serializer + s[b:]
+# Correct the Java source's newline escapes and malformed HTML-break conversion.
+a = s.index("    public static String toMermaid")
+b = s.index("    private static ParsedToken parseToken", a)
+seg = s[a:b].replace(r"\\n", r"\n")
+s = s[:a] + seg + s[b:]
+s = re.sub(r'pt\.label = label == null \? null : label\.replaceAll\("(?i)<br.*?;', 
+           lambda _: r'pt.label = label == null ? null : label.replaceAll("(?i)<br\\s*/?>", "\n");',
+           s, count=1, flags=re.S)
+s = re.sub(r'activeGroup = subm\.group\(1\).*?;',
+           lambda _: r'activeGroup = subm.group(1).trim().replace("\"", "");',
+           s, count=1)
+codec.write_text(s, encoding="utf-8")
 
 main = java / "MainActivity.java"
-m = main.read_text()
-m = m.replace('String next = (cur.isEmpty() ? "flowchart " + currentChart.direction : cur) + "\n  " + pair[1];',
-              'String next = (cur.isEmpty() ? "flowchart " + currentChart.direction : cur) + "\\n  " + pair[1];')
-m = m.replace('toast("Saved "" + currentChart.title + """);', 'toast("Saved \\"" + currentChart.title + "\\"");')
-m = m.replace('toast("Created "" + title + """);', 'toast("Created \\"" + title + "\\"");')
-m = m.replace('toast("Duplicated "" + c.title + """);', 'toast("Duplicated \\"" + c.title + "\\"");')
-main.write_text(m)
+m = main.read_text(encoding="utf-8")
+m = re.sub(r'\{\"\+ Group\", \"subgraph GroupName.*?end\"\}',
+           lambda _: r'{"+ Group", "subgraph GroupName\n  G1[Item]\nend"}',
+           m, count=1, flags=re.S)
+m = m.replace(' + "\n  " + pair[1];', ' + "\\n  " + pair[1];')
+for old, new in [
+    ('toast("Saved "" + currentChart.title + """);', 'toast("Saved \\"" + currentChart.title + "\\"");'),
+    ('toast("Created "" + title + """);', 'toast("Created \\"" + title + "\\"");'),
+    ('toast("Duplicated "" + c.title + """);', 'toast("Duplicated \\"" + c.title + "\\"");'),
+]:
+    m = m.replace(old, new)
+main.write_text(m, encoding="utf-8")
+
+canvas = java / "FlowCanvasView.java"
+c = canvas.read_text(encoding="utf-8")
+c = re.sub(r'String text = \(rawText == null \? "" : rawText\)\.replaceAll\("(?i)<br.*?;',
+           lambda _: r'String text = (rawText == null ? "" : rawText).replaceAll("(?i)<br\\s*/?>", "\n");',
+           c, count=1, flags=re.S)
+c = c.replace('text.split("\\r?\\n", -1)', 'text.split("\\\\r?\\\\n", -1)')
+c = c.replace('trimmed.split("\\s+")', 'trimmed.split("\\\\s+")')
+canvas.write_text(c, encoding="utf-8")
+
+storage = java / "StorageManager.java"
+st = storage.read_text(encoding="utf-8")
+st = re.sub(r'n\.label\.replace\("\s*\n\s*", " "\)',
+            lambda _: 'n.label.replace("\\\\n", " ")', st, count=1)
+storage.write_text(st, encoding="utf-8")
+
+print("Android source repair completed.")
