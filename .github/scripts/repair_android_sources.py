@@ -79,9 +79,15 @@ b = s.index("    private static ParsedToken parseToken", a)
 seg = s[a:b].replace(r"\\n", r"\n")
 s = s[:a] + seg + s[b:]
 bs = chr(92)
-s = re.sub(r'pt\.label = label == null \? null : label\.replaceAll\("<br.*?;',
-           lambda _: 'pt.label = label == null ? null : label.replaceAll("(?i)<br' + bs + bs + 's*/?>", "' + bs + 'n");',
-           s, count=1, flags=re.S | re.I)
+def replace_through_semicolon(source, prefix, replacement):
+    start = source.index(prefix)
+    end = source.index(";", start) + 1
+    return source[:start] + replacement + source[end:]
+
+s = replace_through_semicolon(
+    s, "pt.label = label == null",
+    'pt.label = label == null ? null : label.replaceAll("(?i)<br' + bs + bs + 's*/?>", "' + bs + 'n");'
+)
 s = re.sub(r'activeGroup = subm\.group\(1\).*?;',
            lambda _: r'activeGroup = subm.group(1).trim().replace("\"", "");',
            s, count=1)
@@ -103,9 +109,10 @@ main.write_text(m, encoding="utf-8")
 
 canvas = java / "FlowCanvasView.java"
 c = canvas.read_text(encoding="utf-8")
-c = re.sub(r'String text = \(rawText == null \? "" : rawText\)\.replaceAll\("<br.*?;',
-           lambda _: 'String text = (rawText == null ? "" : rawText).replaceAll("(?i)<br' + bs + bs + 's*/?>", "' + bs + 'n");',
-           c, count=1, flags=re.S | re.I)
+c = replace_through_semicolon(
+    c, 'String text = (rawText == null',
+    'String text = (rawText == null ? "" : rawText).replaceAll("(?i)<br' + bs + bs + 's*/?>", "' + bs + 'n");'
+)
 c = c.replace('text.split("\\r?\\n", -1)', 'text.split("\\\\r?\\\\n", -1)')
 c = c.replace('trimmed.split("\\s+")', 'trimmed.split("\\\\s+")')
 canvas.write_text(c, encoding="utf-8")
