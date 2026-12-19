@@ -125,8 +125,7 @@ storage.write_text(st, encoding="utf-8")
 
 
 
-# The newer archive also contains literal line breaks and invalid regex escapes
-# inside Java string literals. Repair these lexically (not with broad regexes).
+# Repair broken Java string literals introduced by the uploaded archive.
 def repair_java_string_literals(path):
     source = path.read_text(encoding="utf-8")
     out = []
@@ -134,6 +133,7 @@ def repair_java_string_literals(path):
     in_string = False
     in_line_comment = False
     in_block_comment = False
+    slash = chr(92)
 
     while i < len(source):
         ch = source[i]
@@ -141,7 +141,7 @@ def repair_java_string_literals(path):
 
         if in_line_comment:
             out.append(ch)
-            if ch == "\\n":
+            if ch == chr(10):
                 in_line_comment = False
             i += 1
             continue
@@ -157,13 +157,13 @@ def repair_java_string_literals(path):
             continue
 
         if in_string:
-            if ch == "\\n":
-                out.append(r"\\n")
+            if ch == chr(10):
+                out.append(slash + "n")
                 i += 1
                 continue
-            if ch == "\\\\":
+            if ch == slash:
                 if nxt == "|":
-                    out.append(r"\\\\|")
+                    out.append(slash + slash + "|")
                     i += 2
                 elif nxt:
                     out.append(ch)
