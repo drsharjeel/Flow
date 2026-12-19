@@ -123,4 +123,83 @@ st = re.sub(r'n\.label\.replace\("\s*\n\s*", " "\)',
             lambda _: 'n.label.replace("\\\\n", " ")', st, count=1)
 storage.write_text(st, encoding="utf-8")
 
+
+
+# The newer archive also contains literal line breaks and invalid regex escapes
+# inside Java string literals. Repair these lexically (not with broad regexes).
+def repair_java_string_literals(path):
+    source = path.read_text(encoding="utf-8")
+    out = []
+    i = 0
+    in_string = False
+    in_line_comment = False
+    in_block_comment = False
+
+    while i < len(source):
+        ch = source[i]
+        nxt = source[i + 1] if i + 1 < len(source) else ""
+
+        if in_line_comment:
+            out.append(ch)
+            if ch == "\\n":
+                in_line_comment = False
+            i += 1
+            continue
+
+        if in_block_comment:
+            out.append(ch)
+            if ch == "*" and nxt == "/":
+                out.append(nxt)
+                i += 2
+                in_block_comment = False
+            else:
+                i += 1
+            continue
+
+        if in_string:
+            if ch == "\\n":
+                out.append(r"\\n")
+                i += 1
+                continue
+            if ch == "\\\\":
+                if nxt == "|":
+                    out.append(r"\\\\|")
+                    i += 2
+                elif nxt:
+                    out.append(ch)
+                    out.append(nxt)
+                    i += 2
+                else:
+                    out.append(ch)
+                    i += 1
+                continue
+            out.append(ch)
+            if ch == '"':
+                in_string = False
+            i += 1
+            continue
+
+        if ch == "/" and nxt == "/":
+            out.extend([ch, nxt])
+            i += 2
+            in_line_comment = True
+            continue
+        if ch == "/" and nxt == "*":
+            out.extend([ch, nxt])
+            i += 2
+            in_block_comment = True
+            continue
+        if ch == '"':
+            in_string = True
+        out.append(ch)
+        i += 1
+
+    repaired = "".join(out)
+    if repaired != source:
+        path.write_text(repaired, encoding="utf-8")
+        print("Repaired Java string literals:", path)
+
+for java_file in java.rglob("*.java"):
+    repair_java_string_literals(java_file)
+
 print("Android source repair completed.")
