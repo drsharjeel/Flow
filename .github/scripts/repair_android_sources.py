@@ -12,6 +12,7 @@ decls = r'''    private static final Pattern DIR_PATTERN = Pattern.compile("^(?:
     private static final Pattern SUB_PATTERN = Pattern.compile("^subgraph\\s+(.+)$", Pattern.CASE_INSENSITIVE);
     private static final Pattern STYLE_PATTERN = Pattern.compile("^style\\s+([A-Za-z0-9_]+)\\s+fill:#([0-9a-fA-F]{6})", Pattern.CASE_INSENSITIVE);
     private static final Pattern NOTE_PATTERN = Pattern.compile("^%%\\s*note\\s+([A-Za-z0-9_]+)\\s*:\\s*(.*)$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern TABLE_PATTERN = Pattern.compile("^\\\\s*\\\\|.*\\\\|\\\\s*$");
     private static final Pattern EDGE_PATTERN = Pattern.compile("^(.+?)\\s*(-->|-\\.->|==>)\\s*(?:\\|([^|]*)\\|)?\\s*(.+)$");
     private static final Pattern P_CIRCLE = Pattern.compile("^([A-Za-z0-9_]+)\\s*\\(\\((.+)\\)\\)$");
     private static final Pattern P_RECT = Pattern.compile("^([A-Za-z0-9_]+)\\s*\\[(.+)\\]$");
