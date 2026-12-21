@@ -6,6 +6,15 @@ java = root / "app/src/main/java/com/flowstudy/app"
 
 codec = java / "MermaidCodec.java"
 s = codec.read_text(encoding="utf-8")
+# TEMP_DIAGNOSTIC: inspect MermaidCodec layout before repair.
+_diag_codec = root / "app/src/main/java/com/flowstudy/app/MermaidCodec.java"
+_diag_lines = _diag_codec.read_text(encoding="utf-8").splitlines()
+print("MERMAID_CODEC_DIAGNOSTIC_BEGIN")
+for _i, _line in enumerate(_diag_lines, 1):
+    if _i <= 430:
+        print(f"{_i}: {_line}")
+print("MERMAID_CODEC_DIAGNOSTIC_END")
+
 start = s.index("    private static final Pattern DIR_PATTERN")
 end = s.index("\n\n    public static String toMermaid", start)
 decls = r'''    private static final Pattern DIR_PATTERN = Pattern.compile("^(?:flowchart|graph)\\s+(TD|TB|LR|RL|BT)\\b", Pattern.CASE_INSENSITIVE);
