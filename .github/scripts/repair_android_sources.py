@@ -6,15 +6,6 @@ java = root / "app/src/main/java/com/flowstudy/app"
 
 codec = java / "MermaidCodec.java"
 s = codec.read_text(encoding="utf-8")
-# TEMP_DIAGNOSTIC: inspect MermaidCodec layout before repair.
-_diag_codec = root / "app/src/main/java/com/flowstudy/app/MermaidCodec.java"
-_diag_lines = _diag_codec.read_text(encoding="utf-8").splitlines()
-print("MERMAID_CODEC_DIAGNOSTIC_BEGIN")
-for _i, _line in enumerate(_diag_lines, 1):
-    if _i <= 430:
-        print(f"{_i}: {_line}")
-print("MERMAID_CODEC_DIAGNOSTIC_END")
-
 start = s.index("    private static final Pattern DIR_PATTERN")
 end = s.index("\n\n    public static String toMermaid", start)
 decls = r'''    private static final Pattern DIR_PATTERN = Pattern.compile("^(?:flowchart|graph)\\s+(TD|TB|LR|RL|BT)\\b", Pattern.CASE_INSENSITIVE);
@@ -27,7 +18,26 @@ decls = r'''    private static final Pattern DIR_PATTERN = Pattern.compile("^(?:
     private static final Pattern P_RECT = Pattern.compile("^([A-Za-z0-9_]+)\\s*\\[(.+)\\]$");
     private static final Pattern P_ROUND = Pattern.compile("^([A-Za-z0-9_]+)\\s*\\((.+)\\)$");
     private static final Pattern P_DIAMOND = Pattern.compile("^([A-Za-z0-9_]+)\\s*\\{(.+)\\}$");
-    private static final Pattern P_BARE = Pattern.compile("^([A-Za-z0-9_]+)$");'''
+    private static final Pattern P_BARE = Pattern.compile("^([A-Za-z0-9_]+)$");
+
+    private static NodeMeasurer defaultMeasurer() {
+        return new NodeMeasurer() {
+            @Override public float getWidth(FlowGraph.Node n) {
+                int len = n.label == null ? 6 : Math.min(28, n.label.length());
+                float w = Math.max(200f, len * 15f + 70f);
+                if (n.hasTable()) w = Math.max(w, n.tableRows.get(0).size() * 125f + 46f);
+                if (n.hasImage()) w = Math.max(w, 300f);
+                return w;
+            }
+            @Override public float getHeight(FlowGraph.Node n) {
+                int lines = n.label == null ? 1 : Math.max(1, (int) Math.ceil(n.label.length() / 24.0));
+                float h = Math.max(84f, lines * 36f + 48f);
+                if (n.hasTable()) h += 16f + n.tableRows.size() * 34f;
+                if (n.hasImage()) h += 16f + 180f;
+                return h;
+            }
+        };
+    }'''
 s = s[:start] + decls + s[end:]
 
 a = s.index("    public static String toMermaid")
